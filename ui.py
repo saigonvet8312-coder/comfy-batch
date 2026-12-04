@@ -8,6 +8,7 @@ from IPython.display import display
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import generate as G
+from download import fetch
 from models import MODELS
 from naming import STYLES, build_name, parse_line, safe_project
 
@@ -84,8 +85,8 @@ def launch():
         tmp = path + ".tmp"
         if os.path.exists(path):
             os.remove(path)
-        r = subprocess.run(["wget", "-q", "-O", tmp, m["url"]])
-        if r.returncode != 0 or not os.path.exists(tmp) or os.path.getsize(tmp) < m["min_bytes"]:
+        ok = fetch(m["url"], tmp, lambda t: setattr(status, "value", f"Dang tai model {m['file']}: {t}"))
+        if not ok or not os.path.exists(tmp) or os.path.getsize(tmp) < m["min_bytes"]:
             raise RuntimeError("Tai model that bai, thu bam Bat dau tao lai")
         os.replace(tmp, path)
 
