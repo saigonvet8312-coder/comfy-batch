@@ -15,3 +15,8 @@ Tao hang loat anh text-to-image bang ComfyUI tren Google Colab (GPU T4), co giao
 ## Luu y
 - Moi lan bam "Bat dau tao", anh cu bi xoa. Hay tai zip truoc khi chay dot tiep theo.
 - Phien Colab mien phi co the bi ngat; nen chia thanh cac dot 30-40 prompt.
+
+## Ten file
+`<project><so thu tu 3 chu so>-<bat dau>-<ket thuc>.png`, lay tu dong prompt dang
+`1. [00:00.000-00:02.120] noi dung...` -> vi du project `B1`: `B1001-0_0_0-0_2_12.png`.
+Dong khong co moc thoi gian thi ten chi la `B1001.png`.

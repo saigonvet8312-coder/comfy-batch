@@ -44,7 +44,7 @@ def wait(pid):
     while True:
         hist = json.loads(urllib.request.urlopen(f"{SERVER}/history/{pid}").read())
         if pid in hist:
-            return
+            return hist[pid]
         time.sleep(1)
 
 
