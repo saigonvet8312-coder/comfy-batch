@@ -1,7 +1,7 @@
 """Giao dien nho trong Colab (ipywidgets): dan prompt, chon phong cach/ti le, bam chay, tai zip.
 Chay dong bo trong ham bam nut de thanh tien trinh cap nhat duoc trong Colab.
 Muon dung giua chung: bam nut Stop cua o code (se nen zip nhung anh da tao)."""
-import os, random, shutil, subprocess, sys
+import os, random, shutil, subprocess, sys, time
 
 import ipywidgets as W
 from IPython.display import display
@@ -12,7 +12,6 @@ from naming import STYLES, build_name, parse_line, safe_project
 
 OUT_DIR = os.path.join(G.COMFY_DIR, "output")
 ZIP_BASE = "/content/output_zip"
-_state = {"server": False}
 
 
 def launch(ckpt="sdxl.safetensors"):
@@ -30,6 +29,10 @@ def launch(ckpt="sdxl.safetensors"):
                       layout=W.Layout(width="100%"))
     run_btn = W.Button(description="Bat dau tao", button_style="success", icon="play")
     dl_btn = W.Button(description="Tai zip ve may", button_style="info", icon="download", disabled=True)
+    clear_btn = W.Button(description="Xoa lich su", button_style="warning", icon="trash")
+    confirm_btn = W.Button(description="Xac nhan xoa prompt + anh (anh chua tai se mat)",
+                           button_style="danger", icon="check", layout=W.Layout(display="none", width="auto"))
+    cancel_btn = W.Button(description="Huy", icon="times", layout=W.Layout(display="none"))
     bar = W.IntProgress(min=0, max=1, value=0, layout=W.Layout(width="100%"))
     status = W.HTML("San sang.")
     log = W.Output()
@@ -56,20 +59,20 @@ def launch(ckpt="sdxl.safetensors"):
             print(msg, flush=True)
 
     def ensure_server():
-        if _state["server"]:
+        if G.server_alive():  # da co server dang chay tot -> dung lai
             return
         say("Dang khoi dong ComfyUI (khoang 1-2 phut lan dau)...")
-        # tat server cu con sot lai (neu co) de tranh trung cong 8188
+        # tat server cu bi treo (neu co) de tranh trung cong 8188
         subprocess.run(["pkill", "-f", "main.py --listen 127.0.0.1 --port 8188"])
+        time.sleep(4)
         G.start_server()
-        _state["server"] = True
 
     def on_run(_):
         es = entries()
         if not es:
             say("Chua co prompt nao.")
             return
-        run_btn.disabled, dl_btn.disabled = True, True
+        run_btn.disabled, dl_btn.disabled, clear_btn.disabled = True, True, True
         r, st, ng = ratio.value, steps.value, negative.value
         style_text = STYLES[style.value]
         proj = safe_project(project.value)
@@ -106,12 +109,44 @@ def launch(ckpt="sdxl.safetensors"):
                 shutil.make_archive(ZIP_BASE, "zip", OUT_DIR)
                 dl_btn.disabled = False
             run_btn.disabled = False
+            clear_btn.disabled = False
 
     def on_dl(_):
         with log:
             from google.colab import files
             files.download(ZIP_BASE + ".zip")
 
+    def show_confirm(show):
+        confirm_btn.layout.display = None if show else "none"
+        cancel_btn.layout.display = None if show else "none"
+        clear_btn.layout.display = "none" if show else None
+
+    def on_clear(_):
+        show_confirm(True)
+
+    def on_cancel(_):
+        show_confirm(False)
+
+    def on_confirm(_):
+        show_confirm(False)
+        removed = 0
+        if os.path.isdir(OUT_DIR):
+            for f in os.listdir(OUT_DIR):
+                p = os.path.join(OUT_DIR, f)
+                if os.path.isfile(p):
+                    os.remove(p)
+                    removed += 1
+        if os.path.exists(ZIP_BASE + ".zip"):
+            os.remove(ZIP_BASE + ".zip")
+        prompts_box.value = ""  # cap nhat luon o dem prompt
+        bar.value = 0
+        dl_btn.disabled = True
+        log.clear_output()
+        status.value = f"Da xoa prompt va {removed} anh. Cac cai dat khac giu nguyen."
+
+    clear_btn.on_click(on_clear)
+    confirm_btn.on_click(on_confirm)
+    cancel_btn.on_click(on_cancel)
     run_btn.on_click(on_run)
     dl_btn.on_click(on_dl)
 
@@ -120,5 +155,5 @@ def launch(ckpt="sdxl.safetensors"):
         prompts_box, count,
         W.HBox([project, style]),
         ratio, steps, negative,
-        W.HBox([run_btn, dl_btn]), bar, status, log,
+        W.HBox([run_btn, dl_btn, clear_btn, confirm_btn, cancel_btn]), bar, status, log,
     ]))

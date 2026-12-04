@@ -5,18 +5,27 @@ COMFY_DIR = "/content/ComfyUI"
 SIZES = {"9:16": (768, 1344), "16:9": (1344, 768)}  # hop voi SDXL
 
 
+def server_alive():
+    try:
+        urllib.request.urlopen(f"{SERVER}/system_stats", timeout=5)
+        return True
+    except Exception:
+        return False
+
+
 def start_server():
-    subprocess.Popen(
+    proc = subprocess.Popen(
         [sys.executable, "main.py", "--listen", "127.0.0.1", "--port", "8188"],
         cwd=COMFY_DIR, stdout=open("/content/comfy.log", "w"), stderr=subprocess.STDOUT,
     )
     for _ in range(100):
-        try:
-            urllib.request.urlopen(f"{SERVER}/system_stats")
+        if server_alive():
             return
-        except Exception:
-            time.sleep(3)
-    raise RuntimeError("Server ComfyUI khong khoi dong duoc, xem /content/comfy.log")
+        if proc.poll() is not None:  # ComfyUI thoat som -> bao loi ngay, kem log
+            tail = "".join(open("/content/comfy.log", errors="ignore").readlines()[-12:])
+            raise RuntimeError("ComfyUI thoat som:\n" + tail)
+        time.sleep(3)
+    raise RuntimeError("Server ComfyUI khong khoi dong duoc sau 5 phut, xem /content/comfy.log")
 
 
 def workflow(prompt, negative, w, h, seed, ckpt, steps, cfg, prefix):
