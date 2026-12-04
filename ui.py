@@ -8,13 +8,14 @@ from IPython.display import display
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import generate as G
+from models import MODELS
 from naming import STYLES, build_name, parse_line, safe_project
 
 OUT_DIR = os.path.join(G.COMFY_DIR, "output")
 ZIP_BASE = "/content/output_zip"
 
 
-def launch(ckpt="sdxl.safetensors"):
+def launch():
     prompts_box = W.Textarea(
         placeholder="Dan prompt vao day, moi dong 1 prompt...",
         layout=W.Layout(width="100%", height="260px"),
@@ -23,8 +24,9 @@ def launch(ckpt="sdxl.safetensors"):
     project = W.Text(value="H1", description="Ten project:", layout=W.Layout(width="320px"))
     style = W.Dropdown(options=list(STYLES), value="Không thêm", description="Phong cach:",
                        layout=W.Layout(width="320px"))
+    model = W.Dropdown(options=list(MODELS), description="Model:", layout=W.Layout(width="520px"))
     ratio = W.ToggleButtons(options=[("9:16 (doc)", "9:16"), ("16:9 (ngang)", "16:9")], description="Ti le:")
-    steps = W.IntSlider(value=25, min=10, max=50, description="Steps:", continuous_update=False)
+    steps = W.IntSlider(value=25, min=1, max=50, description="Steps:", continuous_update=False)
     negative = W.Text(value="blurry, low quality, watermark, text", description="Negative:",
                       layout=W.Layout(width="100%"))
     run_btn = W.Button(description="Bat dau tao", button_style="success", icon="play")
@@ -53,6 +55,11 @@ def launch(ckpt="sdxl.safetensors"):
 
     prompts_box.observe(on_text, names="value")
 
+    def on_model(_):
+        steps.value = MODELS[model.value]["steps"]  # moi model co so steps khuyen nghi rieng
+
+    model.observe(on_model, names="value")
+
     def say(msg):
         status.value = msg
         with log:
@@ -67,6 +74,21 @@ def launch(ckpt="sdxl.safetensors"):
         time.sleep(4)
         G.start_server()
 
+    def ensure_model(m):
+        path = os.path.join(G.COMFY_DIR, "models", "checkpoints", m["file"])
+        if os.path.exists(path) and os.path.getsize(path) >= m["min_bytes"]:
+            return
+        if shutil.disk_usage("/content").free < m["min_bytes"] * 1.2:
+            raise RuntimeError("Khong du dung luong dia de tai model nay")
+        say(f"Dang tai model {m['file']} (~{m['min_bytes'] / 1e9:.0f}GB), mat vai phut...")
+        tmp = path + ".tmp"
+        if os.path.exists(path):
+            os.remove(path)
+        r = subprocess.run(["wget", "-q", "-O", tmp, m["url"]])
+        if r.returncode != 0 or not os.path.exists(tmp) or os.path.getsize(tmp) < m["min_bytes"]:
+            raise RuntimeError("Tai model that bai, thu bam Bat dau tao lai")
+        os.replace(tmp, path)
+
     def on_run(_):
         es = entries()
         if not es:
@@ -74,10 +96,12 @@ def launch(ckpt="sdxl.safetensors"):
             return
         run_btn.disabled, dl_btn.disabled, clear_btn.disabled = True, True, True
         r, st, ng = ratio.value, steps.value, negative.value
+        m = MODELS[model.value]
         style_text = STYLES[style.value]
         proj = safe_project(project.value)
         done = 0
         try:
+            ensure_model(m)
             ensure_server()
             os.makedirs(OUT_DIR, exist_ok=True)
             for f in os.listdir(OUT_DIR):  # xoa anh cu de zip chi chua dot nay
@@ -89,7 +113,8 @@ def launch(ckpt="sdxl.safetensors"):
             for n, (idx, t0, t1, text) in enumerate(es, 1):
                 full = f"{style_text}, {text}" if style_text else text
                 info = G.wait(G.queue(G.workflow(full, ng, w, h, random.randint(0, 2**32),
-                                                 ckpt, st, 7, f"tmp_{n:03d}")))
+                                                 m["file"], st, m["cfg"], f"tmp_{n:03d}",
+                                                 m["sampler"], m["scheduler"], m["latent"])))
                 imgs = info.get("outputs", {}).get("9", {}).get("images", [])
                 if not imgs:
                     raise RuntimeError("ComfyUI khong tra ve anh, xem /content/comfy.log")
@@ -154,6 +179,7 @@ def launch(ckpt="sdxl.safetensors"):
         W.HTML("<h3>ComfyUI batch</h3>"),
         prompts_box, count,
         W.HBox([project, style]),
+        model,
         ratio, steps, negative,
         W.HBox([run_btn, dl_btn, clear_btn, confirm_btn, cancel_btn]), bar, status, log,
     ]))

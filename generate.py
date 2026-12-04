@@ -28,14 +28,15 @@ def start_server():
     raise RuntimeError("Server ComfyUI khong khoi dong duoc sau 5 phut, xem /content/comfy.log")
 
 
-def workflow(prompt, negative, w, h, seed, ckpt, steps, cfg, prefix):
+def workflow(prompt, negative, w, h, seed, ckpt, steps, cfg, prefix,
+             sampler="euler", scheduler="normal", latent="EmptyLatentImage"):
     return {
         "4": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ckpt}},
-        "5": {"class_type": "EmptyLatentImage", "inputs": {"width": w, "height": h, "batch_size": 1}},
+        "5": {"class_type": latent, "inputs": {"width": w, "height": h, "batch_size": 1}},
         "6": {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": ["4", 1]}},
         "7": {"class_type": "CLIPTextEncode", "inputs": {"text": negative, "clip": ["4", 1]}},
         "3": {"class_type": "KSampler", "inputs": {
-            "seed": seed, "steps": steps, "cfg": cfg, "sampler_name": "euler", "scheduler": "normal",
+            "seed": seed, "steps": steps, "cfg": cfg, "sampler_name": sampler, "scheduler": scheduler,
             "denoise": 1, "model": ["4", 0], "positive": ["6", 0], "negative": ["7", 0],
             "latent_image": ["5", 0]}},
         "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["4", 2]}},
